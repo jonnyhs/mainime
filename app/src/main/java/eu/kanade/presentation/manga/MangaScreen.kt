@@ -837,10 +837,15 @@ private fun MangaScreenSmallImpl(
 
                     // SY -->
                     if (state.manga.url.startsWith(MANUAL_ANIME_SERIES_URL_PREFIX)) {
-                        ManualSeasonSelector(
-                            seasons = seasons,
-                            onSeasonClicked = onSeasonClicked,
-                        )
+                        item(
+                            contentType = MangaScreenItem.INFO_BUTTONS,
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            ManualSeasonSelector(
+                                seasons = seasons,
+                                onSeasonClicked = onSeasonClicked,
+                            )
+                        }
                     }
                     if (!state.showRecommendationsInOverflow || state.showMergeWithAnother) {
                         item(
