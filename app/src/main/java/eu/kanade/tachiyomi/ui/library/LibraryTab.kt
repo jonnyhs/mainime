@@ -31,7 +31,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.library.AnimeSeasonAssignment
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
+import eu.kanade.presentation.library.GroupAnimeAsSeasonsDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
 import eu.kanade.presentation.library.ResetInfoMangaDialog
 import eu.kanade.presentation.library.components.LibraryContent
@@ -39,6 +41,7 @@ import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
@@ -71,8 +74,10 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.episode.model.Episode
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.anime.model.isManualAnimeSeries
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.ank.AMR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -256,6 +261,15 @@ data object LibraryTab : Tab {
                             context.toast(SYMR.strings.no_valid_entry)
                         }
                     },
+                    onGroupAsSeasonsClicked = screenModel::openGroupAsSeasonsDialog.takeIf {
+                        state.selectedManga.size >= 2 &&
+                            state.selectedManga.all { manga -> manga.fetchType == FetchType.Episodes && manga.parentId == null }
+                    },
+                    onUngroupSeasonsClicked = {
+                        scope.launchIO { screenModel.ungroupSelectedSeasons() }
+                    }.takeIf {
+                        state.selectedManga.size == 1 && state.selectedManga.single().isManualAnimeSeries()
+                    },
                     onSelectionUpdateClicked = {
                         val started = screenModel.updateSelectedManga()
                         scope.launch {
@@ -374,6 +388,24 @@ data object LibraryTab : Tab {
                     onConfirm = { deleteManga, deleteChapter ->
                         screenModel.removeMangas(dialog.manga, deleteManga, deleteChapter)
                         screenModel.clearSelection()
+                    },
+                )
+            }
+            is LibraryScreenModel.Dialog.GroupAsSeasons -> {
+                GroupAnimeAsSeasonsDialog(
+                    animes = dialog.manga,
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = { title, assignments ->
+                        onDismissRequest()
+                        scope.launchIO {
+                            val seriesId = screenModel.groupAsSeasons(title, assignments)
+                            screenModel.clearSelection()
+                            if (seriesId != null) {
+                                navigator.push(MangaScreen(seriesId))
+                            } else {
+                                snackbarHostState.showSnackbar(context.stringResource(AMR.strings.group_anime_as_seasons_failed))
+                            }
+                        }
                     },
                 )
             }
