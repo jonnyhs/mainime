@@ -13,6 +13,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,8 +28,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -38,6 +44,13 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.CustomMangaInfo
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.CustomMangaRepository
+import tachiyomi.source.local.LocalSource
 import kotlinx.coroutines.launch
 import okhttp3.Headers
 import tachiyomi.domain.anime.interactor.GetAnime
@@ -59,8 +72,14 @@ class WebViewCaptureActivity : ComponentActivity() {
         val url = intent.getStringExtra(URL_KEY) ?: return finish()
         val animeId = intent.getLongExtra(ANIME_ID_KEY, -1)
         val episodeId = intent.getLongExtra(EPISODE_ID_KEY, -1)
+        val customEntry = intent.getBooleanExtra(CUSTOM_ENTRY_KEY, false)
+        val customTitle = intent.getStringExtra(CUSTOM_TITLE_KEY).orEmpty()
+        val customCover = intent.getStringExtra(CUSTOM_COVER_KEY).orEmpty()
+        val siteUrl = url
         setContent {
             TachiyomiTheme {
+                var season by remember { mutableStateOf("1") }
+                var episodeNumber by remember { mutableStateOf("1") }
                 Column(Modifier.fillMaxSize()) {
                     AndroidView(
                         modifier = Modifier.weight(1f),
@@ -76,6 +95,27 @@ class WebViewCaptureActivity : ComponentActivity() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.titleMedium,
                     )
+                    if (customEntry) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = season,
+                                onValueChange = { season = it.filter(Char::isDigit).take(3) },
+                                label = { Text(stringResource(AMR.strings.custom_episode_season)) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                            OutlinedTextField(
+                                value = episodeNumber,
+                                onValueChange = { episodeNumber = it.filter(Char::isDigit).take(4) },
+                                label = { Text(stringResource(AMR.strings.custom_episode_number)) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                            )
+                        }
+                    }
                     LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(captures, key = { it.url }) { capture ->
                             Row(
@@ -86,8 +126,28 @@ class WebViewCaptureActivity : ComponentActivity() {
                                 OutlinedButton(onClick = { play(capture, animeId, episodeId) }) {
                                     Text(stringResource(AMR.strings.action_play_captured_video))
                                 }
-                                Button(onClick = { download(capture, animeId, episodeId) }) {
-                                    Text(stringResource(AMR.strings.action_download_captured_video))
+                                Button(
+                                    onClick = {
+                                        download(
+                                            capture,
+                                            animeId,
+                                            episodeId,
+                                            customEntry,
+                                            customTitle,
+                                            customCover,
+                                            siteUrl,
+                                            season.toIntOrNull(),
+                                            episodeNumber.toIntOrNull(),
+                                        )
+                                    },
+                                    enabled = !customEntry || (season.toIntOrNull() != null && episodeNumber.toIntOrNull() != null),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (customEntry) AMR.strings.action_add_episode_download
+                                            else AMR.strings.action_download_captured_video,
+                                        ),
+                                    )
                                 }
                             }
                         }
@@ -151,10 +211,66 @@ class WebViewCaptureActivity : ComponentActivity() {
         url?.let(webView::loadUrl)
     }
 
-    private fun download(capture: CapturedVideo, animeId: Long, episodeId: Long) = lifecycleScope.launch {
-        val anime = Injekt.get<GetAnime>().await(animeId) ?: return@launch
-        val episode = Injekt.get<GetEpisode>().await(episodeId) ?: return@launch
-        Injekt.get<DownloadManager>().downloadEpisodes(anime, listOf(episode), video = capture.toVideo())
+    private fun download(
+        capture: CapturedVideo,
+        animeId: Long,
+        episodeId: Long,
+        customEntry: Boolean = false,
+        title: String = "",
+        coverUrl: String = "",
+        siteUrl: String = "",
+        season: Int? = null,
+        episodeNumber: Int? = null,
+    ) = lifecycleScope.launch {
+        if (!customEntry) {
+            val anime = Injekt.get<GetAnime>().await(animeId) ?: return@launch
+            val episode = Injekt.get<GetEpisode>().await(episodeId) ?: return@launch
+            Injekt.get<DownloadManager>().downloadEpisodes(anime, listOf(episode), video = capture.toVideo())
+            return@launch
+        }
+
+        val seasonValue = season?.takeIf { it > 0 } ?: return@launch
+        val numberValue = episodeNumber?.takeIf { it > 0 } ?: return@launch
+        runCatching {
+            val anime = Injekt.get<NetworkToLocalManga>().invoke(
+                Manga.create().copy(
+                    source = LocalSource.ID,
+                    url = siteUrl,
+                    ogTitle = title,
+                    favorite = true,
+                    initialized = true,
+                ),
+            )
+            Injekt.get<CustomMangaRepository>().set(
+                CustomMangaInfo(
+                    id = anime.id,
+                    title = title,
+                    thumbnailUrl = coverUrl.takeIf(String::isNotBlank),
+                ),
+            )
+            val episodeName = "S${seasonValue.toString().padStart(2, '0')}E${numberValue.toString().padStart(2, '0')}"
+            val episode = Injekt.get<ChapterRepository>().addAll(
+                listOf(
+                    Chapter.create().copy(
+                        mangaId = anime.id,
+                        url = "$siteUrl#season-$seasonValue-episode-$numberValue",
+                        name = episodeName,
+                        dateUpload = System.currentTimeMillis(),
+                        chapterNumber = numberValue.toDouble(),
+                        sourceOrder = numberValue.toLong(),
+                    ),
+                ),
+            ).single()
+            Injekt.get<DownloadManager>().downloadEpisodes(anime, listOf(episode), video = capture.toVideo())
+        }.onSuccess {
+            Toast.makeText(this@WebViewCaptureActivity, getString(AMR.strings.custom_episode_queued), Toast.LENGTH_SHORT).show()
+        }.onFailure { error ->
+            Toast.makeText(
+                this@WebViewCaptureActivity,
+                error.message ?: getString(AMR.strings.custom_episode_failed),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     private fun play(capture: CapturedVideo, animeId: Long, episodeId: Long) {
@@ -190,10 +306,20 @@ class WebViewCaptureActivity : ComponentActivity() {
         private const val URL_KEY = "url"
         private const val ANIME_ID_KEY = "anime_id"
         private const val EPISODE_ID_KEY = "episode_id"
+        private const val CUSTOM_ENTRY_KEY = "custom_entry"
+        private const val CUSTOM_TITLE_KEY = "custom_title"
+        private const val CUSTOM_COVER_KEY = "custom_cover"
         fun newIntent(context: Context, url: String, animeId: Long, episodeId: Long) = Intent(context, WebViewCaptureActivity::class.java).apply {
             putExtra(URL_KEY, url)
             putExtra(ANIME_ID_KEY, animeId)
             putExtra(EPISODE_ID_KEY, episodeId)
         }
+        fun newCustomIntent(context: Context, url: String, title: String, coverUrl: String) =
+            Intent(context, WebViewCaptureActivity::class.java).apply {
+                putExtra(URL_KEY, url)
+                putExtra(CUSTOM_ENTRY_KEY, true)
+                putExtra(CUSTOM_TITLE_KEY, title)
+                putExtra(CUSTOM_COVER_KEY, coverUrl)
+            }
     }
 }
