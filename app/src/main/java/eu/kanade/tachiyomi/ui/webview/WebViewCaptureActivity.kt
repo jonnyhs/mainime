@@ -44,19 +44,19 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import kotlinx.coroutines.launch
+import okhttp3.Headers
+import tachiyomi.domain.anime.interactor.GetAnime
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.CustomMangaRepository
-import tachiyomi.source.local.LocalSource
-import kotlinx.coroutines.launch
-import okhttp3.Headers
-import tachiyomi.domain.anime.interactor.GetAnime
 import tachiyomi.domain.episode.interactor.GetEpisode
 import tachiyomi.i18n.ank.AMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -144,8 +144,11 @@ class WebViewCaptureActivity : ComponentActivity() {
                                 ) {
                                     Text(
                                         stringResource(
-                                            if (customEntry) AMR.strings.action_add_episode_download
-                                            else AMR.strings.action_download_captured_video,
+                                            if (customEntry) {
+                                                AMR.strings.action_add_episode_download
+                                            } else {
+                                                AMR.strings.action_download_captured_video
+                                            },
                                         ),
                                     )
                                 }
