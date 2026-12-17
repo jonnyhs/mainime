@@ -1353,7 +1353,7 @@ class LibraryScreenModel(
         val selectedIds = assignments.map { it.anime.id }.toSet()
         val categoryIds = selectedIds
             .flatMap { id ->
-                state.value.libraryData.favoritesById[id]?.libraryManga?.categories.orEmpty().map { it.id }
+                state.value.libraryData.favoritesById[id]?.libraryManga?.categories.orEmpty()
             }
             .distinct()
         setMangaCategories.await(parent.id, categoryIds)
