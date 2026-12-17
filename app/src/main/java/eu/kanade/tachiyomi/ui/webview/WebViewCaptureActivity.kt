@@ -46,6 +46,7 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import kotlinx.coroutines.launch
 import okhttp3.Headers
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.anime.interactor.GetAnime
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -266,11 +267,11 @@ class WebViewCaptureActivity : ComponentActivity() {
             ).single()
             Injekt.get<DownloadManager>().downloadEpisodes(anime, listOf(episode), video = capture.toVideo())
         }.onSuccess {
-            Toast.makeText(this@WebViewCaptureActivity, stringResource(AMR.strings.custom_episode_queued), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@WebViewCaptureActivity, this@WebViewCaptureActivity.stringResource(AMR.strings.custom_episode_queued), Toast.LENGTH_SHORT).show()
         }.onFailure { error ->
             Toast.makeText(
                 this@WebViewCaptureActivity,
-                error.message ?: stringResource(AMR.strings.custom_episode_failed),
+                error.message ?: this@WebViewCaptureActivity.stringResource(AMR.strings.custom_episode_failed),
                 Toast.LENGTH_LONG,
             ).show()
         }
