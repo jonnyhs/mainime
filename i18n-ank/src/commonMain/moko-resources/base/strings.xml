@@ -257,4 +257,12 @@
     <string name="custom_episode_queued">Episode added to the library and download queue</string>
     <string name="custom_episode_failed">Could not add the episode</string>
     <string name="pref_update_ytdlp">Update yt-dlp</string>
+    <string name="group_anime_as_seasons">Group as seasons</string>
+    <string name="group_anime_as_seasons_description">Create one series entry. Each selected entry remains its own season and keeps its episodes, source, downloads, and viewing history.</string>
+    <string name="series_title">Series title</string>
+    <string name="season_order">Season number</string>
+    <string name="season_order_must_be_unique">Enter a different positive season number for each entry.</string>
+    <string name="group_seasons_confirm">Group</string>
+    <string name="group_anime_as_seasons_failed">Could not group the selected seasons.</string>
+    <string name="ungroup_anime_seasons">Ungroup seasons</string>
 </resources>
