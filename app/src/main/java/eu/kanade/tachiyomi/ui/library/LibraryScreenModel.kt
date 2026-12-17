@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
@@ -94,7 +95,10 @@ import tachiyomi.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.domain.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.anime.model.MANUAL_ANIME_SERIES_URL_PREFIX
+import tachiyomi.domain.anime.model.isManualAnimeSeries
 import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.manga.model.applyFilter
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
@@ -107,6 +111,7 @@ import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.UUID
 import kotlin.random.Random
 import tachiyomi.domain.source.model.Source as DomainSource
 
@@ -118,6 +123,7 @@ class LibraryScreenModel(
     private val getChaptersByMangaId: GetChaptersByMangaId = Injekt.get(),
     private val setReadStatus: SetReadStatus = Injekt.get(),
     private val updateManga: UpdateManga = Injekt.get(),
+    private val mangaRepository: MangaRepository = Injekt.get(),
     private val setMangaCategories: SetMangaCategories = Injekt.get(),
     private val preferences: BasePreferences = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
@@ -1308,6 +1314,72 @@ class LibraryScreenModel(
         mutableState.update { it.copy(dialog = Dialog.DeleteManga(state.value.selectedManga)) }
     }
 
+    fun openGroupAsSeasonsDialog() {
+        mutableState.update { it.copy(dialog = Dialog.GroupAsSeasons(state.value.selectedManga)) }
+    }
+
+    suspend fun groupAsSeasons(title: String, assignments: List<AnimeSeasonAssignment>): Long? {
+        if (assignments.size < 2 || assignments.map { it.order }.distinct().size != assignments.size) return null
+        val parent = mangaRepository.insertNetworkManga(
+            listOf(
+                Manga.create().copy(
+                    source = LocalSource.ID,
+                    url = MANUAL_ANIME_SERIES_URL_PREFIX + UUID.randomUUID(),
+                    ogTitle = title,
+                    ogThumbnailUrl = assignments.firstOrNull()?.anime?.thumbnailUrl,
+                    favorite = true,
+                    dateAdded = System.currentTimeMillis(),
+                    initialized = true,
+                    fetchType = FetchType.Seasons,
+                ),
+            ),
+            updateInfo = false,
+        ).single()
+        val updates = assignments.mapIndexed { index, assignment ->
+            MangaUpdate(
+                id = assignment.anime.id,
+                favorite = false,
+                parentId = parent.id,
+                seasonNumber = assignment.order.toDouble(),
+                seasonSourceOrder = index.toLong(),
+            )
+        }
+        if (!mangaRepository.updateAll(updates)) {
+            mangaRepository.deleteManga(parent.id)
+            return null
+        }
+        val selectedIds = assignments.map { it.anime.id }.toSet()
+        val categoryIds = selectedIds
+            .flatMap { id ->
+                state.value.libraryData.favoritesById[id]?.libraryManga?.categories.orEmpty().map { it.id }
+            }
+            .distinct()
+        setMangaCategories.await(parent.id, categoryIds)
+        return parent.id
+    }
+
+    suspend fun ungroupSelectedSeasons() {
+        val selectedSeries = state.value.selectedManga.filter(Manga::isManualAnimeSeries)
+        selectedSeries.forEach { series ->
+            val children = mangaRepository.getChildrenByParentId(series.id)
+            if (children.isNotEmpty()) {
+                mangaRepository.updateAll(
+                    children.map {
+                        MangaUpdate(
+                            id = it.id,
+                            favorite = true,
+                            seasonNumber = -1.0,
+                            seasonSourceOrder = 0L,
+                        )
+                    },
+                )
+                mangaRepository.removeParentIdByIds(children.map { it.id })
+            }
+            mangaRepository.deleteManga(series.id)
+        }
+        clearSelection()
+    }
+
     // KMK -->
     fun openResetInfoMangaDialog() {
         val mangaList = state.value.selectedManga
@@ -1326,6 +1398,7 @@ class LibraryScreenModel(
             val initialSelection: ImmutableList<CheckboxState<Category>>,
         ) : Dialog
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class GroupAsSeasons(val manga: List<Manga>) : Dialog
 
         // KMK -->
         data class ResetInfoManga(val manga: List<Manga>) : Dialog
