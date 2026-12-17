@@ -30,8 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1835,6 +1835,11 @@ private fun ManualSeasonSelector(
     onSeasonClicked: (SeasonAnime) -> Unit,
 ) {
     var selectedSeasonId by rememberSaveable { mutableLongStateOf(-1L) }
+    LaunchedEffect(seasons) {
+        if (selectedSeasonId == -1L) {
+            selectedSeasonId = seasons.firstOrNull()?.seasonAnime?.anime?.id ?: -1L
+        }
+    }
 
     Row(
         modifier = Modifier
