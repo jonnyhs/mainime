@@ -270,6 +270,7 @@ data object LibraryTab : Tab {
                     },
                     onUngroupSeasonsClicked = {
                         scope.launchIO { screenModel.ungroupSelectedSeasons() }
+                        Unit
                     }.takeIf {
                         state.selectedManga.size == 1 && state.selectedManga.single().isManualAnimeSeries()
                     },
