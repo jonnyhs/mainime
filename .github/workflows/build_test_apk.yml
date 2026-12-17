@@ -2,9 +2,6 @@ name: Build test APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - 'codex/**'
 
 concurrency:
   group: build-test-apk-${{ github.ref }}
@@ -36,7 +33,7 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p out-apk
-          find app/build/outputs/apk -name '*.apk' -exec cp {} out-apk/ \;
+          find app/build/outputs/apk -name '*.apk' -exec cp {} out-apk/ \\;
           ls -lah out-apk/
 
       - name: Upload APK
