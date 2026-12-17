@@ -261,7 +261,7 @@ data object LibraryTab : Tab {
                             context.toast(SYMR.strings.no_valid_entry)
                         }
                     },
-                    onGroupAsSeasonsClicked = screenModel::openGroupAsSeasonsDialog.takeIf {
+                    onGroupAsSeasonsClicked = { screenModel.openGroupAsSeasonsDialog(); Unit }.takeIf {
                         state.selectedManga.size >= 2 &&
                             state.selectedManga.all { manga -> manga.fetchType == FetchType.Episodes && manga.parentId == null }
                     },
