@@ -24,6 +24,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.webview.WebViewCaptureActivity
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.ank.AMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -45,7 +46,7 @@ class AddByUrlScreen : Screen() {
                     title = { Text(stringResource(AMR.strings.add_by_url)) },
                     navigationIcon = {
                         Button(onClick = navigator::pop) {
-                            Text(stringResource(AMR.strings.action_cancel))
+                            Text(stringResource(MR.strings.action_cancel))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(),
