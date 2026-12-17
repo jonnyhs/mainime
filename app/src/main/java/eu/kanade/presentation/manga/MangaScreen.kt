@@ -3,10 +3,12 @@ package eu.kanade.presentation.manga
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -26,7 +28,9 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +112,7 @@ import exh.source.MERGED_SOURCE_ID
 import kotlinx.coroutines.delay
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.anime.model.Anime
+import tachiyomi.domain.anime.model.MANUAL_ANIME_SERIES_URL_PREFIX
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.service.missingChaptersCount
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -830,6 +836,12 @@ private fun MangaScreenSmallImpl(
                     // KMK <--
 
                     // SY -->
+                    if (state.manga.url.startsWith(MANUAL_ANIME_SERIES_URL_PREFIX)) {
+                        ManualSeasonSelector(
+                            seasons = seasons,
+                            onSeasonClicked = onSeasonClicked,
+                        )
+                    }
                     if (!state.showRecommendationsInOverflow || state.showMergeWithAnother) {
                         item(
                             // ANK -->
@@ -1301,6 +1313,12 @@ private fun MangaScreenLargeImpl(
                                 // SY <--
                             )
                             // SY -->
+                            if (state.manga.url.startsWith(MANUAL_ANIME_SERIES_URL_PREFIX)) {
+                                ManualSeasonSelector(
+                                    seasons = seasons,
+                                    onSeasonClicked = onSeasonClicked,
+                                )
+                            }
                             if (!state.showRecommendationsInOverflow || state.showMergeWithAnother) {
                                 MangaInfoButtons(
                                     showRecommendsButton = !state.showRecommendationsInOverflow,
@@ -1810,3 +1828,47 @@ private fun Modifier.ignorePadding(gridPadding: Int) = layout { measurable, cons
 // AM (FILE_SIZE) -->
 private val downloadProvider: DownloadProvider by injectLazy()
 // <-- AM (FILE_SIZE)
+
+@Composable
+private fun ManualSeasonSelector(
+    seasons: List<AnimeSeasonItem>,
+    onSeasonClicked: (SeasonAnime) -> Unit,
+) {
+    var selectedSeasonId by rememberSaveable { mutableLongStateOf(-1L) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        seasons.forEach { season ->
+            val seasonId = season.seasonAnime.anime.id
+            FilterChip(
+                selected = selectedSeasonId == seasonId,
+                onClick = {
+                    selectedSeasonId = seasonId
+                    onSeasonClicked(season.seasonAnime)
+                },
+                label = {
+                    Text(
+                        stringResource(
+                            AYMR.strings.display_mode_season,
+                            formatChapterNumber(season.seasonAnime.anime.seasonNumber),
+                        ),
+                    )
+                },
+                leadingIcon = if (selectedSeasonId == seasonId) {
+                    {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                        )
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
+    }
+}
