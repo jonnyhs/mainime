@@ -3,7 +3,6 @@ package eu.kanade.tachiyomi.data.download
 import android.content.Context
 import com.hippo.unifile.UniFile
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLCallback
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -73,17 +72,9 @@ class ExternalDownloadEngine(
 
             suspendCancellableCoroutine { continuation ->
                 try {
-                    YoutubeDL.getInstance().execute(
-                        request,
-                        processId,
-                        object : YoutubeDLCallback {
-                            override fun onProgressUpdate(progress: Float, etaInSeconds: Long, line: String) {
-                                onProgress(progress.toInt().coerceIn(0, 100))
-                            }
-
-                            override fun onLogUpdate(line: String) = Unit
-                        },
-                    )
+                    YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                        onProgress(progress.toInt().coerceIn(0, 100))
+                    }
                     if (outputFile.length() == 0L) {
                         continuation.resumeWithException(IllegalStateException("yt-dlp did not create a video file"))
                     } else {
