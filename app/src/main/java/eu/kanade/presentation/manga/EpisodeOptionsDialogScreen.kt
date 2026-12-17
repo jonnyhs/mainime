@@ -64,6 +64,7 @@ import com.google.android.gms.common.images.WebImage
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -93,7 +94,6 @@ import tachiyomi.domain.anime.interactor.GetAnime
 import tachiyomi.domain.anime.model.Anime
 import tachiyomi.domain.episode.interactor.GetEpisode
 import tachiyomi.domain.episode.model.Episode
-import tachiyomi.domain.episode.model.toSEpisode
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -419,7 +419,7 @@ class EpisodeOptionsDialogScreenModel(
 
     fun getEpisodePageUrl(): String? {
         val source = _source.value as? AnimeHttpSource ?: return null
-        return _episode.value?.let { source.getEpisodeUrl(it.toSEpisode()) }
+        return _episode.value?.let { source.getEpisodeUrl(it.toSourceEpisode()) }
     }
 }
 
@@ -807,3 +807,15 @@ private fun sendEpisodesToCast(
 }
 
 // End tail cast0
+
+private fun Episode.toSourceEpisode(): SEpisode =
+    SEpisode.create().apply {
+        url = this@toSourceEpisode.url
+        name = this@toSourceEpisode.name
+        date_upload = this@toSourceEpisode.dateUpload
+        episode_number = this@toSourceEpisode.chapterNumber.toFloat()
+        fillermark = this@toSourceEpisode.fillermark
+        scanlator = this@toSourceEpisode.scanlator
+        summary = this@toSourceEpisode.summary
+        preview_url = this@toSourceEpisode.previewUrl
+    }
