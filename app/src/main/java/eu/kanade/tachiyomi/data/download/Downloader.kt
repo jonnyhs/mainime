@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.torrentServer.service.TorrentServerService
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.torrentServer.TorrentServerApi
 import eu.kanade.tachiyomi.torrentServer.TorrentServerUtils
@@ -92,6 +93,9 @@ class Downloader(
     private val context: Context,
     private val provider: DownloadProvider,
     private val cache: DownloadCache,
+    // ANK -->
+    private val externalDownloadEngine: ExternalDownloadEngine = Injekt.get(),
+    // ANK <--
     private val sourceManager: SourceManager = Injekt.get(),
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
 ) {
@@ -310,7 +314,8 @@ class Downloader(
     ) {
         if (episodes.isEmpty()) return
 
-        val source = sourceManager.get(anime.source) as? HttpSource ?: return
+        val source = sourceManager.get(anime.source) ?: return
+        if (video == null && source !is HttpSource) return
         val wasEmpty = queueState.value.isEmpty()
 
         val episodesToQueue = episodes.asSequence()
@@ -393,11 +398,13 @@ class Downloader(
         try {
             if (download.video == null) {
                 // Pull video from network and add them to download object
-                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, download.source)
+                val httpSource = download.source as? HttpSource
+                    ?: throw IllegalStateException("A WebView video must be selected before queueing this source")
+                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, httpSource)
                 if (hosters.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
-                val bestVideo = HosterLoader.getBestVideo(download.source, hosters)
+                val bestVideo = HosterLoader.getBestVideo(httpSource, hosters)
                     ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 download.video = bestVideo
             }
@@ -521,7 +528,20 @@ class Downloader(
                 if (isTor(download.video!!)) {
                     torrentDownload(download, tmpDir, videoFile, filename)
                 } else {
-                    ffmpegDownload(download, tmpDir, videoFile, filename)
+                    // ANK --> Prefer yt-dlp for extractors and protected video hosts. FFmpeg is
+                    // retained as the HLS/DASH fallback inside the engine.
+                    val video = download.video!!
+                    val headers = video.headers ?: download.source.videoHeaders()
+                    externalDownloadEngine.download(
+                        url = video.videoUrl,
+                        headers = headers,
+                        cookies = headers["Cookie"],
+                        destination = videoFile,
+                        onProgress = { download.progress = it },
+                        ffmpegFallback = { ffmpegDownload(download, tmpDir, videoFile, filename) },
+                    )
+                    tmpDir.findFile("$filename.tmp")?.renameTo("$filename.mkv")
+                    // ANK <--
                 }
             } catch (e: Exception) {
                 videoFile.delete()
@@ -572,6 +592,8 @@ class Downloader(
     }
 
     // ffmpeg is always on safe mode
+    private fun Source.videoHeaders(): Headers = (this as? HttpSource)?.headers ?: Headers.Builder().build()
+
     private suspend fun ffmpegDownload(
         download: Download,
         tmpDir: UniFile,
@@ -582,7 +604,7 @@ class Downloader(
 
         val ffmpegFilename = { videoFile.uri.toFFmpegString(context) }
 
-        val headers = video.headers ?: download.source.headers
+        val headers = video.headers ?: download.source.videoHeaders()
         val headerOptions = headers.joinToString("", "-headers '", "'") {
             "${it.first}: ${it.second}\r\n"
         }
@@ -794,7 +816,7 @@ class Downloader(
      */
     private fun downloadVideoExternal(
         video: Video,
-        source: HttpSource,
+        source: Source,
         tmpDir: UniFile,
         filename: String,
     ): UniFile {
@@ -827,7 +849,7 @@ class Downloader(
                 when {
                     // 1DM
                     pkgName.startsWith("idm.internet.download.manager") -> {
-                        val headers = (video.headers ?: source.headers).toMap()
+                        val headers = (video.headers ?: source.videoHeaders()).toMap()
                         val bundle = Bundle()
                         for ((key, value) in headers) {
                             bundle.putString(key, value)
@@ -847,7 +869,7 @@ class Downloader(
                     }
                     // ADM
                     pkgName.startsWith("com.dv.adm") -> {
-                        val headers = (video.headers ?: source.headers).toList()
+                        val headers = (video.headers ?: source.videoHeaders()).toList()
                         val bundle = Bundle()
                         headers.forEach { a ->
                             bundle.putString(

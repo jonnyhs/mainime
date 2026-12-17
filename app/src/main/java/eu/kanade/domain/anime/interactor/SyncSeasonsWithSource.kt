@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import tachiyomi.domain.anime.model.Anime
 import tachiyomi.domain.anime.model.NoSeasonsException
+import tachiyomi.domain.anime.model.isManualAnimeSeries
 import tachiyomi.domain.season.interactor.GetAnimeSeasonsByParentId
 import tachiyomi.domain.season.interactor.ShouldUpdateDbSeason
 import tachiyomi.domain.season.service.SeasonRecognition
@@ -39,6 +40,10 @@ class SyncSeasonsWithSource(
         manualFetch: Boolean = false,
         fetchWindow: Pair<Long, Long> = Pair(0, 0),
     ): List<Anime> {
+        if (anime.isManualAnimeSeries()) {
+            return getAnimeSeasonsByParentId.await(anime.id).map { it.anime }
+        }
+
         if (rawSourceSeasons.isEmpty() && !source.isLocal()) {
             throw NoSeasonsException()
         }

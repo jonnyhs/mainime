@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.download.model
 
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.ProgressListener
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 data class Download(
-    val source: HttpSource,
+    val source: Source,
     val anime: Anime,
     val episode: Episode,
     val changeDownloader: Boolean = false,

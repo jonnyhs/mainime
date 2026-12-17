@@ -239,4 +239,30 @@
 
     <string name="action_clear_anime">Clear anime</string>
     <string name="episodes_from_database">Episodes &amp; History from Database</string>
+    <string name="webview_capture_unavailable_videos">No videos were found. Open the episode in WebView and capture the video link.</string>
+    <string name="action_open_webview_capture">Open in WebView and capture</string>
+    <string name="webview_capture_links">Captured video links (%1$d)</string>
+    <string name="action_play_captured_video">Play</string>
+    <string name="action_download_captured_video">Download</string>
+    <string name="add_by_url">Add by URL</string>
+    <string name="add_by_url_description">Enter the anime details, then open the site to find its episode.</string>
+    <string name="add_by_url_title">Anime title</string>
+    <string name="add_by_url_site">Site URL</string>
+    <string name="add_by_url_cover">Cover image URL (optional)</string>
+    <string name="add_by_url_open_site">Open site</string>
+    <string name="pref_update_ytdlp_summary">Download the latest yt-dlp extractor definitions</string>
+    <string name="custom_episode_season">Season</string>
+    <string name="custom_episode_number">Episode number</string>
+    <string name="action_add_episode_download">Add episode and download</string>
+    <string name="custom_episode_queued">Episode added to the library and download queue</string>
+    <string name="custom_episode_failed">Could not add the episode</string>
+    <string name="pref_update_ytdlp">Update yt-dlp</string>
+    <string name="group_anime_as_seasons">Group as seasons</string>
+    <string name="group_anime_as_seasons_description">Create one series entry. Each selected entry remains its own season and keeps its episodes, source, downloads, and viewing history.</string>
+    <string name="series_title">Series title</string>
+    <string name="season_order">Season number</string>
+    <string name="season_order_must_be_unique">Enter a different positive season number for each entry.</string>
+    <string name="group_seasons_confirm">Group</string>
+    <string name="group_anime_as_seasons_failed">Could not group the selected seasons.</string>
+    <string name="ungroup_anime_seasons">Ungroup seasons</string>
 </resources>
