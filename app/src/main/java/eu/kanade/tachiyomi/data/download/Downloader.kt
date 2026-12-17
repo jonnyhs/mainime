@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.torrentServer.service.TorrentServerService
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.torrentServer.TorrentServerApi
 import eu.kanade.tachiyomi.torrentServer.TorrentServerUtils
@@ -530,7 +531,7 @@ class Downloader(
                     // ANK --> Prefer yt-dlp for extractors and protected video hosts. FFmpeg is
                     // retained as the HLS/DASH fallback inside the engine.
                     val video = download.video!!
-                    val headers = video.headers ?: (download.source as? HttpSource)?.headers ?: Headers.Builder().build()
+                    val headers = video.headers ?: download.source.videoHeaders()
                     externalDownloadEngine.download(
                         url = video.videoUrl,
                         headers = headers,
@@ -591,6 +592,8 @@ class Downloader(
     }
 
     // ffmpeg is always on safe mode
+    private fun Source.videoHeaders(): Headers = (this as? HttpSource)?.headers ?: Headers.Builder().build()
+
     private suspend fun ffmpegDownload(
         download: Download,
         tmpDir: UniFile,
@@ -601,7 +604,7 @@ class Downloader(
 
         val ffmpegFilename = { videoFile.uri.toFFmpegString(context) }
 
-        val headers = video.headers ?: download.source.headers
+        val headers = video.headers ?: download.source.videoHeaders()
         val headerOptions = headers.joinToString("", "-headers '", "'") {
             "${it.first}: ${it.second}\r\n"
         }
@@ -846,7 +849,7 @@ class Downloader(
                 when {
                     // 1DM
                     pkgName.startsWith("idm.internet.download.manager") -> {
-                        val headers = (video.headers ?: source.headers).toMap()
+                        val headers = (video.headers ?: source.videoHeaders()).toMap()
                         val bundle = Bundle()
                         for ((key, value) in headers) {
                             bundle.putString(key, value)
@@ -866,7 +869,7 @@ class Downloader(
                     }
                     // ADM
                     pkgName.startsWith("com.dv.adm") -> {
-                        val headers = (video.headers ?: source.headers).toList()
+                        val headers = (video.headers ?: source.videoHeaders()).toList()
                         val bundle = Bundle()
                         headers.forEach { a ->
                             bundle.putString(
