@@ -18,11 +18,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.ui.webview.WebViewScreen
+import eu.kanade.tachiyomi.ui.webview.WebViewCaptureActivity
 import tachiyomi.i18n.ank.AMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -33,6 +34,7 @@ class AddByUrlScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
         var title by rememberSaveable { mutableStateOf("") }
         var url by rememberSaveable { mutableStateOf("") }
         var imageUrl by rememberSaveable { mutableStateOf("") }
@@ -81,9 +83,9 @@ class AddByUrlScreen : Screen() {
                         val normalizedUrl = url.trim().let {
                             if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
                         }
-                        navigator.push(WebViewScreen(normalizedUrl, title.trim().ifBlank { null }))
+                        context.startActivity(WebViewCaptureActivity.newCustomIntent(context, normalizedUrl, title.trim(), imageUrl.trim()))
                     },
-                    enabled = url.isNotBlank(),
+                    enabled = title.isNotBlank() && url.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(AMR.strings.add_by_url_open_site))
