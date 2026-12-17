@@ -235,7 +235,7 @@ class WebViewCaptureActivity : ComponentActivity() {
             val anime = Injekt.get<NetworkToLocalManga>().invoke(
                 Manga.create().copy(
                     source = LocalSource.ID,
-                    url = siteUrl,
+                    url = "webview://${title.trim().lowercase().replace(Regex("[^a-z0-9]+"), "-")}/${siteUrl.hashCode()}",
                     ogTitle = title,
                     favorite = true,
                     initialized = true,
