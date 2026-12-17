@@ -345,6 +345,8 @@ fun LibraryBottomActionMenu(
     onMigrateClicked: () -> Unit,
     // KMK -->
     onMergeClicked: () -> Unit,
+    onGroupAsSeasonsClicked: (() -> Unit)?,
+    onUngroupSeasonsClicked: (() -> Unit)?,
     onSelectionUpdateClicked: () -> Unit,
     // KMK <--
     // SY -->
@@ -482,6 +484,18 @@ fun LibraryBottomActionMenu(
                             text = { Text(stringResource(SYMR.strings.merge)) },
                             onClick = onMergeClicked,
                         )
+                        if (onGroupAsSeasonsClicked != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(AMR.strings.group_anime_as_seasons)) },
+                                onClick = onGroupAsSeasonsClicked,
+                            )
+                        }
+                        if (onUngroupSeasonsClicked != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(AMR.strings.ungroup_anime_seasons)) },
+                                onClick = onUngroupSeasonsClicked,
+                            )
+                        }
                         if (onClickCollectRecommendations != null) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(SYMR.strings.rec_search_short)) },
