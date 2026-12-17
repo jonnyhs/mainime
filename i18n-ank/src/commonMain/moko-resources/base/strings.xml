@@ -251,4 +251,9 @@
     <string name="add_by_url_cover">Cover image URL (optional)</string>
     <string name="add_by_url_open_site">Open site</string>
     <string name="pref_update_ytdlp_summary">Download the latest yt-dlp extractor definitions</string>
+    <string name="custom_episode_season">Season</string>
+    <string name="custom_episode_number">Episode number</string>
+    <string name="action_add_episode_download">Add episode and download</string>
+    <string name="custom_episode_queued">Episode added to the library and download queue</string>
+    <string name="custom_episode_failed">Could not add the episode</string>
 </resources>
