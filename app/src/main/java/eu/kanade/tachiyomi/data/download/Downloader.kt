@@ -313,7 +313,8 @@ class Downloader(
     ) {
         if (episodes.isEmpty()) return
 
-        val source = sourceManager.get(anime.source) as? HttpSource ?: return
+        val source = sourceManager.get(anime.source) ?: return
+        if (video == null && source !is HttpSource) return
         val wasEmpty = queueState.value.isEmpty()
 
         val episodesToQueue = episodes.asSequence()
@@ -396,11 +397,13 @@ class Downloader(
         try {
             if (download.video == null) {
                 // Pull video from network and add them to download object
-                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, download.source)
+                val httpSource = download.source as? HttpSource
+                    ?: throw IllegalStateException("A WebView video must be selected before queueing this source")
+                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, httpSource)
                 if (hosters.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
-                val bestVideo = HosterLoader.getBestVideo(download.source, hosters)
+                val bestVideo = HosterLoader.getBestVideo(httpSource, hosters)
                     ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 download.video = bestVideo
             }
@@ -527,7 +530,7 @@ class Downloader(
                     // ANK --> Prefer yt-dlp for extractors and protected video hosts. FFmpeg is
                     // retained as the HLS/DASH fallback inside the engine.
                     val video = download.video!!
-                    val headers = video.headers ?: download.source.headers
+                    val headers = video.headers ?: (download.source as? HttpSource)?.headers ?: Headers.Builder().build()
                     externalDownloadEngine.download(
                         url = video.videoUrl,
                         headers = headers,
@@ -810,7 +813,7 @@ class Downloader(
      */
     private fun downloadVideoExternal(
         video: Video,
-        source: HttpSource,
+        source: Source,
         tmpDir: UniFile,
         filename: String,
     ): UniFile {
