@@ -91,7 +91,7 @@ fun GroupAnimeAsSeasonsDialog(
                 },
                 enabled = seriesTitle.isNotBlank() && hasValidOrder,
             ) {
-                Text(stringResource(AMR.strings.action_group))
+                Text(stringResource(AMR.strings.group_seasons_confirm))
             }
         },
         dismissButton = {
