@@ -1332,6 +1332,7 @@ class LibraryScreenModel(
                     dateAdded = System.currentTimeMillis(),
                     initialized = true,
                     fetchType = FetchType.Seasons,
+                    seasonFlags = Manga.SEASON_DISPLAY_MODE_NUMBER,
                 ),
             ),
             updateInfo = false,
