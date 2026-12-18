@@ -204,6 +204,10 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return api.search(query)
     }
 
+    // ANK -->
+    suspend fun searchPublic(query: String): List<TrackSearch> = api.searchPublic(query)
+    // ANK <--
+
     override suspend fun refresh(track: Track): Track {
         val remoteTrack = api.getLibAnime(track, getUsername().toInt())
         track.copyPersonalFrom(remoteTrack)

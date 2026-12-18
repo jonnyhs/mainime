@@ -136,7 +136,13 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
         }
     }
 
-    suspend fun search(search: String): List<TrackSearch> {
+    suspend fun search(search: String): List<TrackSearch> = searchWithClient(search, authClient)
+
+    // ANK -->
+    suspend fun searchPublic(search: String): List<TrackSearch> = searchWithClient(search, client)
+    // ANK <--
+
+    private suspend fun searchWithClient(search: String, requestClient: OkHttpClient): List<TrackSearch> {
         return withIOContext {
             val query = $$"""
             |query Search($query: String) {
@@ -189,7 +195,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 }
             }
             with(json) {
-                authClient.newCall(
+                requestClient.newCall(
                     POST(
                         API_URL,
                         body = payload.toString().toRequestBody(jsonMime),

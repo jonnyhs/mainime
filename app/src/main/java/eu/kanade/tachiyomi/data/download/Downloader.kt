@@ -77,6 +77,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.BufferedReader
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -414,8 +415,7 @@ class Downloader(
             }
 
             if (!isDownloadSuccessful(download, tmpDir)) {
-                download.status = Download.State.ERROR
-                return
+                throw IOException("Downloaded video file is missing or incomplete")
             }
 
             // Only rename the directory if it's downloaded
@@ -504,8 +504,8 @@ class Downloader(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             video.status = Video.State.Error(e)
-            notifier.onError(e.message, download.episode.name, /* SY --> */ download.anime.ogTitle /* SY <-- */, download.anime.id)
             progressJob?.cancel()
+            throw e
         }
     }
 
@@ -523,13 +523,14 @@ class Downloader(
     ): UniFile {
         return flow {
             tmpDir.findFile("$filename.tmp")?.delete()
+            tmpDir.findFile("$filename.mkv")?.delete()
             val videoFile = tmpDir.createFile("$filename.tmp")!!
             try {
                 if (isTor(download.video!!)) {
                     torrentDownload(download, tmpDir, videoFile, filename)
                 } else {
-                    // ANK --> Prefer yt-dlp for extractors and protected video hosts. FFmpeg is
-                    // retained as the HLS/DASH fallback inside the engine.
+                    // ANK --> Prefer FFmpeg for direct/adaptive media; yt-dlp handles extractors
+                    // and remains the fallback if FFmpeg cannot download the stream.
                     val video = download.video!!
                     val headers = video.headers ?: download.source.videoHeaders()
                     externalDownloadEngine.download(
@@ -538,9 +539,15 @@ class Downloader(
                         cookies = headers["Cookie"],
                         destination = videoFile,
                         onProgress = { download.progress = it },
-                        ffmpegFallback = { ffmpegDownload(download, tmpDir, videoFile, filename) },
+                        ffmpegDownload = { ffmpegDownload(download, tmpDir, videoFile, filename) },
                     )
-                    tmpDir.findFile("$filename.tmp")?.renameTo("$filename.mkv")
+                    if (tmpDir.findFile("$filename.mkv") == null) {
+                        val temporaryFile = tmpDir.findFile("$filename.tmp")
+                            ?: throw IOException("Video downloader produced no output file")
+                        if (!temporaryFile.renameTo("$filename.mkv")) {
+                            throw IOException("Could not finalize the downloaded video file")
+                        }
+                    }
                     // ANK <--
                 }
             } catch (e: Exception) {
@@ -633,10 +640,12 @@ class Downloader(
                 ffmpegOptions,
                 {
                     if (it.returnCode.isValueSuccess) {
-                        tmpDir.findFile("$filename.tmp")?.apply {
-                            renameTo("$filename.mkv")
+                        val temporaryFile = tmpDir.findFile("$filename.tmp")
+                        if (temporaryFile == null || !temporaryFile.renameTo("$filename.mkv")) {
+                            continuation.resumeWithException(IOException("Could not finalize the FFmpeg output file"))
+                        } else {
+                            continuation.resume(it)
                         }
-                        continuation.resume(it)
                     } else {
                         continuation.resumeWithException(Exception("Error in ffmpeg!"))
                     }

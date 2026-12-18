@@ -29,6 +29,7 @@ import tachiyomi.i18n.ank.AMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** Starts a WebView-first workflow for sites that do not have an installed extension. */
+// ANK -->
 class AddByUrlScreen : Screen() {
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -36,9 +37,7 @@ class AddByUrlScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
-        var title by rememberSaveable { mutableStateOf("") }
         var url by rememberSaveable { mutableStateOf("") }
-        var imageUrl by rememberSaveable { mutableStateOf("") }
 
         Scaffold(
             topBar = {
@@ -59,23 +58,9 @@ class AddByUrlScreen : Screen() {
             ) {
                 Text(stringResource(AMR.strings.add_by_url_description))
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(AMR.strings.add_by_url_title)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(AMR.strings.add_by_url_site)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = imageUrl,
-                    onValueChange = { imageUrl = it },
-                    label = { Text(stringResource(AMR.strings.add_by_url_cover)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -84,9 +69,9 @@ class AddByUrlScreen : Screen() {
                         val normalizedUrl = url.trim().let {
                             if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
                         }
-                        context.startActivity(WebViewCaptureActivity.newCustomIntent(context, normalizedUrl, title.trim(), imageUrl.trim()))
+                        context.startActivity(WebViewCaptureActivity.newCustomIntent(context, normalizedUrl))
                     },
-                    enabled = title.isNotBlank() && url.isNotBlank(),
+                    enabled = url.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(AMR.strings.add_by_url_open_site))
@@ -95,3 +80,4 @@ class AddByUrlScreen : Screen() {
         }
     }
 }
+// ANK <--

@@ -6,14 +6,16 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import logcat.LogPriority
 import okhttp3.Headers
+import tachiyomi.core.common.util.system.logcat
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Downloads video streams with yt-dlp and falls back to FFmpeg for adaptive streams.
+ * Uses FFmpeg for direct and adaptive media, with yt-dlp for extractor pages and as a fallback.
  *
  * yt-dlp can only write to a filesystem path, while downloads may be stored through SAF. The
  * temporary file is therefore written to the app cache and copied to [destination] only after a
@@ -29,14 +31,27 @@ class ExternalDownloadEngine(
         cookies: String?,
         destination: UniFile,
         onProgress: (Int) -> Unit,
-        ffmpegFallback: suspend () -> Unit,
+        ffmpegDownload: suspend () -> Unit,
     ) {
-        try {
+        // ANK -->
+        if (url.isAdaptiveStream() || url.isDirectVideoFile()) {
+            try {
+                ffmpegDownload()
+            } catch (ffmpegError: Exception) {
+                if (ffmpegError is CancellationException) throw ffmpegError
+                logcat(LogPriority.WARN, ffmpegError) { "FFmpeg failed for adaptive stream; trying yt-dlp" }
+                try {
+                    downloadWithYoutubeDl(url, headers, cookies, destination, onProgress)
+                } catch (youtubeDlError: Exception) {
+                    if (youtubeDlError is CancellationException) throw youtubeDlError
+                    youtubeDlError.addSuppressed(ffmpegError)
+                    throw youtubeDlError
+                }
+            }
+        } else {
             downloadWithYoutubeDl(url, headers, cookies, destination, onProgress)
-        } catch (error: Throwable) {
-            if (error is CancellationException || !url.isAdaptiveStream()) throw error
-            ffmpegFallback()
         }
+        // ANK <--
     }
 
     suspend fun updateYoutubeDl() {
@@ -53,13 +68,18 @@ class ExternalDownloadEngine(
         destination: UniFile,
         onProgress: (Int) -> Unit,
     ) {
-        val outputFile = File.createTempFile("yt-dlp-", ".mkv", context.cacheDir)
+        val outputFile = File(context.cacheDir, "yt-dlp-${UUID.randomUUID()}.mkv")
         val processId = "anikku-${UUID.randomUUID()}"
         try {
+            logcat { "Starting yt-dlp video download" }
             YoutubeDL.getInstance().init(context.applicationContext)
             val request = YoutubeDLRequest(url).apply {
                 addOption("--no-playlist")
                 addOption("--no-part")
+                addOption("--newline")
+                addOption("--socket-timeout", "30")
+                addOption("--retries", "3")
+                addOption("--fragment-retries", "3")
                 addOption("--remux-video", "mkv")
                 addOption("--output", outputFile.absolutePath)
                 headers.forEach { header ->
@@ -71,21 +91,26 @@ class ExternalDownloadEngine(
             }
 
             suspendCancellableCoroutine { continuation ->
-                try {
-                    YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
-                        onProgress(progress.toInt().coerceIn(0, 100))
-                    }
-                    if (outputFile.length() == 0L) {
-                        continuation.resumeWithException(IllegalStateException("yt-dlp did not create a video file"))
-                    } else {
-                        destination.openOutputStream().use { output -> outputFile.inputStream().copyTo(output) }
-                        continuation.resume(Unit)
-                    }
-                } catch (error: Throwable) {
-                    continuation.resumeWithException(error)
-                }
                 continuation.invokeOnCancellation {
                     YoutubeDL.getInstance().destroyProcessById(processId)
+                }
+                try {
+                    val result = YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
+                        if (progress.isFinite() && progress >= 0f) {
+                            onProgress(progress.toInt().coerceIn(0, 100))
+                        }
+                    }
+                    if (result.exitCode != 0) {
+                        throw IllegalStateException(result.err.ifBlank { "yt-dlp exited with code ${result.exitCode}" })
+                    }
+                    if (outputFile.length() == 0L) {
+                        throw IllegalStateException("yt-dlp did not create a video file")
+                    }
+                    destination.openOutputStream().use { output -> outputFile.inputStream().copyTo(output) }
+                    logcat { "yt-dlp video copied to download destination (${outputFile.length()} bytes)" }
+                    if (continuation.isActive) continuation.resume(Unit)
+                } catch (error: Exception) {
+                    if (continuation.isActive) continuation.resumeWithException(error)
                 }
             }
         } finally {
@@ -94,7 +119,12 @@ class ExternalDownloadEngine(
     }
 
     private fun String.isAdaptiveStream(): Boolean {
-        val path = substringBefore('?').lowercase()
+        val path = substringBefore('?').substringBefore('#').lowercase()
         return path.endsWith(".m3u8") || path.endsWith(".mpd")
+    }
+
+    private fun String.isDirectVideoFile(): Boolean {
+        val path = substringBefore('?').substringBefore('#').lowercase()
+        return listOf(".mp4", ".m4v", ".mkv", ".mov", ".webm").any(path::endsWith)
     }
 }

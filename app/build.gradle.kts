@@ -116,6 +116,9 @@ android {
 
     packaging {
         jniLibs {
+            // ANK --> yt-dlp extracts its Python runtime from nativeLibraryDir.
+            useLegacyPackaging = true
+            // ANK <--
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
