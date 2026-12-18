@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.torrentServer.service.TorrentServerService
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.await
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.torrentServer.TorrentServerApi
 import eu.kanade.tachiyomi.torrentServer.TorrentServerUtils
@@ -76,6 +77,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.io.BufferedReader
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -92,6 +94,9 @@ class Downloader(
     private val context: Context,
     private val provider: DownloadProvider,
     private val cache: DownloadCache,
+    // ANK -->
+    private val externalDownloadEngine: ExternalDownloadEngine = Injekt.get(),
+    // ANK <--
     private val sourceManager: SourceManager = Injekt.get(),
     private val downloadPreferences: DownloadPreferences = Injekt.get(),
 ) {
@@ -310,7 +315,8 @@ class Downloader(
     ) {
         if (episodes.isEmpty()) return
 
-        val source = sourceManager.get(anime.source) as? HttpSource ?: return
+        val source = sourceManager.get(anime.source) ?: return
+        if (video == null && source !is HttpSource) return
         val wasEmpty = queueState.value.isEmpty()
 
         val episodesToQueue = episodes.asSequence()
@@ -393,11 +399,13 @@ class Downloader(
         try {
             if (download.video == null) {
                 // Pull video from network and add them to download object
-                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, download.source)
+                val httpSource = download.source as? HttpSource
+                    ?: throw IllegalStateException("A WebView video must be selected before queueing this source")
+                val hosters = EpisodeLoader.getHosters(download.episode, download.anime, httpSource)
                 if (hosters.isEmpty()) {
                     throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 }
-                val bestVideo = HosterLoader.getBestVideo(download.source, hosters)
+                val bestVideo = HosterLoader.getBestVideo(httpSource, hosters)
                     ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
                 download.video = bestVideo
             }
@@ -407,8 +415,7 @@ class Downloader(
             }
 
             if (!isDownloadSuccessful(download, tmpDir)) {
-                download.status = Download.State.ERROR
-                return
+                throw IOException("Downloaded video file is missing or incomplete")
             }
 
             // Only rename the directory if it's downloaded
@@ -497,8 +504,8 @@ class Downloader(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             video.status = Video.State.Error(e)
-            notifier.onError(e.message, download.episode.name, /* SY --> */ download.anime.ogTitle /* SY <-- */, download.anime.id)
             progressJob?.cancel()
+            throw e
         }
     }
 
@@ -516,12 +523,32 @@ class Downloader(
     ): UniFile {
         return flow {
             tmpDir.findFile("$filename.tmp")?.delete()
+            tmpDir.findFile("$filename.mkv")?.delete()
             val videoFile = tmpDir.createFile("$filename.tmp")!!
             try {
                 if (isTor(download.video!!)) {
                     torrentDownload(download, tmpDir, videoFile, filename)
                 } else {
-                    ffmpegDownload(download, tmpDir, videoFile, filename)
+                    // ANK --> Prefer FFmpeg for direct/adaptive media; yt-dlp handles extractors
+                    // and remains the fallback if FFmpeg cannot download the stream.
+                    val video = download.video!!
+                    val headers = video.headers ?: download.source.videoHeaders()
+                    externalDownloadEngine.download(
+                        url = video.videoUrl,
+                        headers = headers,
+                        cookies = headers["Cookie"],
+                        destination = videoFile,
+                        onProgress = { download.progress = it },
+                        ffmpegDownload = { ffmpegDownload(download, tmpDir, videoFile, filename) },
+                    )
+                    if (tmpDir.findFile("$filename.mkv") == null) {
+                        val temporaryFile = tmpDir.findFile("$filename.tmp")
+                            ?: throw IOException("Video downloader produced no output file")
+                        if (!temporaryFile.renameTo("$filename.mkv")) {
+                            throw IOException("Could not finalize the downloaded video file")
+                        }
+                    }
+                    // ANK <--
                 }
             } catch (e: Exception) {
                 videoFile.delete()
@@ -572,6 +599,8 @@ class Downloader(
     }
 
     // ffmpeg is always on safe mode
+    private fun Source.videoHeaders(): Headers = (this as? HttpSource)?.headers ?: Headers.Builder().build()
+
     private suspend fun ffmpegDownload(
         download: Download,
         tmpDir: UniFile,
@@ -582,7 +611,7 @@ class Downloader(
 
         val ffmpegFilename = { videoFile.uri.toFFmpegString(context) }
 
-        val headers = video.headers ?: download.source.headers
+        val headers = video.headers ?: download.source.videoHeaders()
         val headerOptions = headers.joinToString("", "-headers '", "'") {
             "${it.first}: ${it.second}\r\n"
         }
@@ -611,10 +640,12 @@ class Downloader(
                 ffmpegOptions,
                 {
                     if (it.returnCode.isValueSuccess) {
-                        tmpDir.findFile("$filename.tmp")?.apply {
-                            renameTo("$filename.mkv")
+                        val temporaryFile = tmpDir.findFile("$filename.tmp")
+                        if (temporaryFile == null || !temporaryFile.renameTo("$filename.mkv")) {
+                            continuation.resumeWithException(IOException("Could not finalize the FFmpeg output file"))
+                        } else {
+                            continuation.resume(it)
                         }
-                        continuation.resume(it)
                     } else {
                         continuation.resumeWithException(Exception("Error in ffmpeg!"))
                     }
@@ -794,7 +825,7 @@ class Downloader(
      */
     private fun downloadVideoExternal(
         video: Video,
-        source: HttpSource,
+        source: Source,
         tmpDir: UniFile,
         filename: String,
     ): UniFile {
@@ -827,7 +858,7 @@ class Downloader(
                 when {
                     // 1DM
                     pkgName.startsWith("idm.internet.download.manager") -> {
-                        val headers = (video.headers ?: source.headers).toMap()
+                        val headers = (video.headers ?: source.videoHeaders()).toMap()
                         val bundle = Bundle()
                         for ((key, value) in headers) {
                             bundle.putString(key, value)
@@ -847,7 +878,7 @@ class Downloader(
                     }
                     // ADM
                     pkgName.startsWith("com.dv.adm") -> {
-                        val headers = (video.headers ?: source.headers).toList()
+                        val headers = (video.headers ?: source.videoHeaders()).toList()
                         val bundle = Bundle()
                         headers.forEach { a ->
                             bundle.putString(

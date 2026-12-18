@@ -4,10 +4,12 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +55,7 @@ import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import java.util.concurrent.atomic.AtomicReference
 
 class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var state by mutableStateOf(WebViewState(webContent))
@@ -75,8 +78,18 @@ fun WebViewScreenContent(
     onClearCookies: (String) -> Unit,
     headers: Map<String, String> = emptyMap(),
     onUrlChange: (String) -> Unit = {},
+    // ANK -->
+    captureVideos: Boolean = false,
+    onVideoDetected: (url: String, referer: String?, userAgent: String) -> Unit = { _, _, _ -> },
+    onVideoPageDetected: (url: String, referer: String?, userAgent: String) -> Unit = { _, _, _ -> },
+    onPageMetadata: (pageUrl: String, title: String, coverUrl: String) -> Unit = { _, _, _ -> },
+    captureOverlay: @Composable BoxScope.() -> Unit = {},
+    // ANK <--
 ) {
     val coroutineScope = rememberCoroutineScope()
+    // ANK -->
+    val webViewUserAgent = remember { AtomicReference("") }
+    // ANK <--
 
     val windowStack = remember {
         mutableStateStackOf(
@@ -98,6 +111,19 @@ fun WebViewScreenContent(
 
     val webClient = remember {
         object : AccompanistWebViewClient() {
+            // ANK -->
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val response = super.shouldInterceptRequest(view, request)
+                val referer = request.requestHeaders.entries
+                    .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                    ?.value
+                if (captureVideos) {
+                    onVideoDetected(request.url.toString(), referer, webViewUserAgent.get())
+                }
+                return response
+            }
+            // ANK <--
+
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 url?.let {
@@ -112,6 +138,57 @@ fun WebViewScreenContent(
                     val html = view.getHtml()
                     showCloudflareHelp = "window._cf_chl_opt" in html || "Ray ID is" in html
                 }
+                // ANK -->
+                if (captureVideos) {
+                    url?.let { pageUrl ->
+                        view.evaluateJavascript(
+                            """(function() {
+                                const videos = Array.from(document.querySelectorAll('video'));
+                                const frames = Array.from(document.querySelectorAll('iframe'));
+                                const titleMeta = document.querySelector('meta[property="og:title"]') || document.querySelector('meta[name="twitter:title"]');
+                                const coverMeta = document.querySelector('meta[property="og:image"]') || document.querySelector('meta[name="twitter:image"]');
+                                const image = (coverMeta && coverMeta.content) || (videos.find(video => video.poster) || {}).poster || '';
+                                const host = location.hostname.toLowerCase().replace(/^www\./, '').split('.')[0].replace(/[^a-z0-9]/g, '');
+                                const titleCandidates = [
+                                    titleMeta && titleMeta.content,
+                                    document.querySelector('h1') && document.querySelector('h1').textContent.trim(),
+                                    document.title
+                                ].filter(Boolean);
+                                const isSiteTitle = title => {
+                                    const normalized = title.toLowerCase().replace(/[^a-z0-9]/g, '');
+                                    return [host, host + 'anime', host + 'online', host + 'tv', host + 'home'].includes(normalized);
+                                };
+                                return {
+                                    videoSource: videos.map(video => video.currentSrc || video.src || (video.querySelector('source') && video.querySelector('source').src) || '').find(Boolean) || '',
+                                    playerFrame: frames.map(frame => frame.src).find(src => /player|embed|drive|video|stream/i.test(src)) || '',
+                                    hasVideo: videos.length > 0,
+                                    pageTitle: titleCandidates.find(title => !isSiteTitle(title)) || titleCandidates[0] || '',
+                                    coverUrl: (() => {
+                                        try {
+                                            return image ? new URL(image, document.baseURI).href : '';
+                                        } catch (error) {
+                                            return '';
+                                        }
+                                    })()
+                                };
+                            })()
+                            """.trimIndent(),
+                        ) { result ->
+                            if (result == null || result == "null") return@evaluateJavascript
+                            val mediaInfo = org.json.JSONObject(result)
+                            onPageMetadata(pageUrl, mediaInfo.optString("pageTitle"), mediaInfo.optString("coverUrl"))
+                            val videoSource = mediaInfo.optString("videoSource")
+                            if (videoSource.startsWith("http://") || videoSource.startsWith("https://")) {
+                                onVideoDetected(videoSource, pageUrl, webViewUserAgent.get())
+                            }
+                            val playerFrame = mediaInfo.optString("playerFrame")
+                            if (mediaInfo.optBoolean("hasVideo") || playerFrame.isNotBlank()) {
+                                onVideoPageDetected(playerFrame.ifBlank { pageUrl }, pageUrl, webViewUserAgent.get())
+                            }
+                        }
+                    }
+                }
+                // ANK <--
             }
 
             override fun doUpdateVisitedHistory(
@@ -283,55 +360,61 @@ fun WebViewScreenContent(
             }
         },
     ) { contentPadding ->
-        // We need to key the WebView composable to the window object since simply updating the WebView composable will
-        // not cause it to re-invoke the WebView factory and render the new current window's WebView. This lets us
-        // completely reset the WebView composable when the current window switches.
-        key(currentWindow) {
-            WebView(
-                state = currentWindow.state,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-                navigator = navigator,
-                onCreated = { webView ->
-                    webView.setDefaultSettings()
+        Box(Modifier.fillMaxSize().padding(contentPadding)) {
+            // We need to key the WebView composable to the window object since simply updating the WebView composable will
+            // not cause it to re-invoke the WebView factory and render the new current window's WebView. This lets us
+            // completely reset the WebView composable when the current window switches.
+            key(currentWindow) {
+                WebView(
+                    state = currentWindow.state,
+                    modifier = Modifier.fillMaxSize(),
+                    navigator = navigator,
+                    onCreated = { webView ->
+                        webView.setDefaultSettings()
 
-                    // Debug mode (chrome://inspect/#devices)
-                    if (isDebugBuildType &&
-                        0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
-                    ) {
-                        WebView.setWebContentsDebuggingEnabled(true)
-                    }
-
-                    headers["user-agent"]?.let {
-                        webView.settings.userAgentString = it
-                    }
-                },
-                onDispose = { webView ->
-                    val window = windowStack.items.find { it.webView == webView }
-                    if (window == null) {
-                        // If we couldn't find any window on the stack that owns this WebView, it means that we can
-                        // safely dispose of it because the window containing it has been closed.
-                        webView.destroy()
-                    } else {
-                        // The composable is being disposed but the WebView object is not.
-                        // When the WebView element is recomposed, we will want the WebView to resume from its state
-                        // before it was unmounted, we won't want it to reset back to its original target.
-                        window.state.content = WebContent.NavigatorOnly
-                    }
-                },
-                client = webClient,
-                chromeClient = webChromeClient,
-                factory = { context ->
-                    currentWindow.webView
-                        ?: WebView(context).also { webView ->
-                            currentWindow.webView = webView
-                            currentWindow.popupMessage?.let {
-                                initializePopup(webView, it)
-                            }
+                        // Debug mode (chrome://inspect/#devices)
+                        if (isDebugBuildType &&
+                            0 != webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE
+                        ) {
+                            WebView.setWebContentsDebuggingEnabled(true)
                         }
-                },
-            )
+
+                        headers["user-agent"]?.let {
+                            webView.settings.userAgentString = it
+                        }
+                        // ANK -->
+                        webViewUserAgent.set(webView.settings.userAgentString)
+                        // ANK <--
+                    },
+                    onDispose = { webView ->
+                        val window = windowStack.items.find { it.webView == webView }
+                        if (window == null) {
+                            // If we couldn't find any window on the stack that owns this WebView, it means that we can
+                            // safely dispose of it because the window containing it has been closed.
+                            webView.destroy()
+                        } else {
+                            // The composable is being disposed but the WebView object is not.
+                            // When the WebView element is recomposed, we will want the WebView to resume from its state
+                            // before it was unmounted, we won't want it to reset back to its original target.
+                            window.state.content = WebContent.NavigatorOnly
+                        }
+                    },
+                    client = webClient,
+                    chromeClient = webChromeClient,
+                    factory = { context ->
+                        currentWindow.webView
+                            ?: WebView(context).also { webView ->
+                                currentWindow.webView = webView
+                                currentWindow.popupMessage?.let {
+                                    initializePopup(webView, it)
+                                }
+                            }
+                    },
+                )
+            }
+            // ANK -->
+            captureOverlay()
+            // ANK <--
         }
     }
 }

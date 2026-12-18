@@ -241,7 +241,25 @@
     <string name="episodes_from_database">Episodes &amp; History from Database</string>
     <string name="webview_capture_unavailable_videos">No videos were found. Open the episode in WebView and capture the video link.</string>
     <string name="action_open_webview_capture">Open in WebView and capture</string>
-    <string name="webview_capture_links">Captured video links (%1$d)</string>
+    <string name="webview_capture_open_detected">Download detected video</string>
+    <string name="webview_capture_download_title">Download this video?</string>
+    <string name="webview_capture_download_message">Choose the video to add to your download queue.</string>
+    <string name="webview_capture_choose_quality">Choose quality</string>
+    <string name="webview_capture_stream_option">Stream %1$d</string>
     <string name="action_play_captured_video">Play</string>
     <string name="action_download_captured_video">Download</string>
+    <string name="add_by_url">Add by URL</string>
+    <string name="add_by_url_description">Enter the site URL. Anikku will try to identify the anime and its cover automatically.</string>
+    <string name="add_by_url_site">Site URL</string>
+    <string name="add_by_url_open_site">Open site</string>
+    <string name="add_by_url_detected_title">Detected anime: %s</string>
+    <string name="add_by_url_title_not_detected">Anime title not detected. Open the anime's detail page and try again.</string>
+    <string name="download_notifications_disabled">The download will continue, but notifications are disabled. Enable Anikku notifications in system settings.</string>
+    <string name="pref_update_ytdlp_summary">Download the latest yt-dlp extractor definitions</string>
+    <string name="custom_episode_season">Season</string>
+    <string name="custom_episode_number">Episode number</string>
+    <string name="action_add_episode_download">Add episode and download</string>
+    <string name="custom_episode_queued">Episode added to the library and download queue</string>
+    <string name="custom_episode_failed">Could not add the episode</string>
+    <string name="pref_update_ytdlp">Update yt-dlp</string>
 </resources>

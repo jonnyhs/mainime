@@ -54,7 +54,7 @@ class DownloadManager(
     /**
      * Downloader whose only task is to download chapters.
      */
-    private val downloader = Downloader(context, provider, cache, sourceManager)
+    private val downloader = Downloader(context, provider, cache, sourceManager = sourceManager)
 
     val isRunning: Boolean
         get() = downloader.isRunning
