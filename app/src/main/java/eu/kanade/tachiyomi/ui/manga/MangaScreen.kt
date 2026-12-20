@@ -89,6 +89,7 @@ import eu.kanade.tachiyomi.ui.manga.merged.EditMergedSettingsDialog
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.manga.track.TrackInfoDialogHomeScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
+import eu.kanade.tachiyomi.ui.webview.WebViewCaptureActivity
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -235,6 +236,10 @@ class MangaScreen(
         // KMK <--
         val haptic = LocalHapticFeedback.current
         val isHttpSource = remember { successState.source is HttpSource }
+        // ANK --> WebView-added entries are local-source manga; remember their site
+        // so the WebView action can be shown for them like for extension entries.
+        val customWebViewUrl = successState.manga.customUrl
+        // ANK <--
 
         LaunchedEffect(successState.manga, screenModel.source) {
             if (isHttpSource) {
@@ -296,7 +301,11 @@ class MangaScreen(
             },
             // SY -->
             onWebViewClicked = {
-                if (successState.mergedData == null) {
+                // ANK -->
+                if (customWebViewUrl != null && successState.mergedData == null) {
+                    context.startActivity(WebViewCaptureActivity.newCustomIntent(context, customWebViewUrl))
+                } else if (successState.mergedData == null) {
+                    // ANK <--
                     openMangaInWebView(
                         navigator,
                         screenModel.manga,
@@ -313,11 +322,14 @@ class MangaScreen(
                         // KMK <--
                     )
                 }
-            }.takeIf { isHttpSource },
+            }.takeIf { isHttpSource || customWebViewUrl != null },
             // SY <--
             onWebViewLongClicked = {
-                // KMK -->
-                if (successState.mergedData == null) {
+                // ANK -->
+                if (customWebViewUrl != null && successState.mergedData == null) {
+                    context.copyToClipboard(customWebViewUrl, customWebViewUrl)
+                } else if (successState.mergedData == null) {
+                    // ANK <--
                     // KMK <--
                     copyMangaUrl(
                         context,
@@ -335,7 +347,7 @@ class MangaScreen(
                     )
                     // KMK <--
                 }
-            }.takeIf { isHttpSource },
+            }.takeIf { isHttpSource || customWebViewUrl != null },
             onTrackingClicked = {
                 if (!successState.hasLoggedInTrackers) {
                     navigator.push(SettingsScreen(SettingsScreen.Destination.Tracking))

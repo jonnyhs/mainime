@@ -44,7 +44,7 @@ class DownloadProvider(
      */
     internal fun getMangaDir(mangaTitle: String, source: Source): Result<UniFile> {
         val downloadsDir = downloadsDir
-        if (downloadsDir == null) {
+        if (!source.isLocal() && downloadsDir == null) {
             logcat(LogPriority.ERROR) { "Failed to create download directory" }
             return Result.failure(
                 IOException(context.stringResource(AMR.strings.storage_failed_to_create_download_directory)),
@@ -52,9 +52,13 @@ class DownloadProvider(
         }
 
         val sourceDirName = getSourceDirName(source)
-        val sourceDir = downloadsDir.createDirectory(sourceDirName)
+        val sourceDir = if (source.isLocal()) {
+            findSourceDir(source)
+        } else {
+            downloadsDir?.createDirectory(sourceDirName)
+        }
         if (sourceDir == null) {
-            val displayablePath = downloadsDir.displayablePath + "/$sourceDirName"
+            val displayablePath = (downloadsDir?.displayablePath ?: "") + "/$sourceDirName"
             logcat(LogPriority.ERROR) { "Failed to create source download directory: $displayablePath" }
             return Result.failure(
                 IOException(context.stringResource(AMR.strings.storage_failed_to_create_directory, displayablePath)),

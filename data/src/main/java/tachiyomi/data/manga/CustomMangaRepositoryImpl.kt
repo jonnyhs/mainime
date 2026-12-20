@@ -43,7 +43,8 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
             mangaInfo.thumbnailUrl == null &&
             mangaInfo.description == null &&
             mangaInfo.genre == null &&
-            mangaInfo.status == null
+            mangaInfo.status == null &&
+            mangaInfo.url == null
         ) {
             customMangaMap.remove(mangaInfo.id)
         } else {
@@ -75,6 +76,7 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
         val description: String? = null,
         val genre: List<String>? = null,
         val status: Long? = null,
+        val url: String? = null,
     ) {
 
         fun toManga() = CustomMangaInfo(
@@ -86,6 +88,7 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
             description = this@AnimeJson.description,
             genre = this@AnimeJson.genre,
             status = this@AnimeJson.status?.takeUnless { it == 0L },
+            url = this@AnimeJson.url?.takeUnless { it.isBlank() },
         )
     }
 
@@ -99,6 +102,7 @@ class CustomMangaRepositoryImpl(context: Context) : CustomMangaRepository {
             description,
             genre,
             status,
+            url,
         )
     }
 }

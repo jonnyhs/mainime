@@ -81,6 +81,11 @@ data class Manga(
 
     val status: Long
         get() = customMangaInfo?.status ?: ogStatus
+
+    // ANK --> Site URL for WebView-added entries (null for regular entries).
+    val customUrl: String?
+        get() = customMangaInfo?.url
+    // ANK <--
     // SY <--
 
     val expectedNextUpdate: Instant?

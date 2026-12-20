@@ -22,7 +22,9 @@ import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.episode.model.NoEpisodesException
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.CustomMangaRepository
 import tachiyomi.source.local.isLocal
+import uy.kohesive.injekt.injectLazy
 import java.lang.Long.max
 import java.time.ZonedDateTime
 import java.util.TreeSet
@@ -38,6 +40,10 @@ class SyncChaptersWithSource(
     private val getExcludedScanlators: GetExcludedScanlators,
     private val libraryPreferences: LibraryPreferences,
 ) {
+
+    // ANK --> Lazily resolved to avoid changing the factory wiring.
+    private val customMangaRepository: CustomMangaRepository by injectLazy()
+    // ANK <--
 
     /**
      * Method to synchronize db chapters with source ones
@@ -57,6 +63,17 @@ class SyncChaptersWithSource(
         if (rawSourceChapters.isEmpty() && !source.isLocal()) {
             throw NoEpisodesException()
         }
+
+        // ANK -->
+        // WebView-added entries (CustomMangaInfo.url set) keep episodes in
+        // per-episode folders, which LocalSource cannot see as top-level files,
+        // so their remote chapter list is always empty. Syncing that empty list
+        // would delete every episode from the database (e.g. right after the
+        // user deletes a single downloaded episode and the list refreshes).
+        if (rawSourceChapters.isEmpty() && source.isLocal() && customMangaRepository.get(manga.id)?.url != null) {
+            return emptyList()
+        }
+        // ANK <--
 
         val now = ZonedDateTime.now()
         val nowMillis = now.toInstant().toEpochMilli()

@@ -116,6 +116,9 @@ android {
 
     packaging {
         jniLibs {
+            // ANK --> yt-dlp extracts its Python runtime from nativeLibraryDir.
+            useLegacyPackaging = true
+            // ANK <--
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
@@ -202,6 +205,12 @@ kotlin {
 }
 
 dependencies {
+    // ANK --> yt-dlp runs first for sites that require extractor support.
+    implementation(aniyomilibs.youtubedl.android)
+    // yt-dlp post-processing (remux/merge) needs libffmpeg.so from this artifact;
+    // without it yt-dlp fails with "ffmpeg-location ... does not exist".
+    implementation(aniyomilibs.youtubedl.ffmpeg)
+    // ANK <--
     implementation(projects.i18n)
     implementation(projects.i18nAniyomi)
     // KMK -->
